@@ -1,0 +1,304 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Mapa Interactivo de Zonas Peligrosas en Lima</title>
+<script src="https://maps.googleapis.com/maps/api/js?key=AIzaSyCZfceq-5ZKQDTUpre95gF1IT5HOInJruc&callback=initMap&libraries=geometry" async defer></script>
+<style>
+body { margin: 0; font-family: Arial, sans-serif; }
+
+/* Pantalla de inicio */
+#inicio {
+    position: fixed;
+    width: 100vw;
+    height: 100vh;
+    background: linear-gradient(rgba(0,0,0,0.5), rgba(0,0,0,0.5)),
+                url("https://consultasenlinea.mincetur.gob.pe/fichaInventario/foto.aspx?cod=377274")
+                no-repeat center center/cover;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    color: white;
+    text-align: center;
+    text-shadow: 0 2px 5px rgba(0,0,0,0.7);
+    z-index: 1000;
+    opacity: 1;
+    transition: opacity 1s ease;
+}
+#inicio h1 { font-size: 36px; margin-bottom: 20px; }
+#inicio p { font-size: 18px; margin-bottom: 40px; max-width: 600px; }
+#btnEmpezar {
+    padding: 15px 30px;
+    font-size: 18px;
+    background-color: #FF0000;
+    border: none;
+    color: white;
+    border-radius: 8px;
+    cursor: pointer;
+    transition: background 0.3s;
+}
+#btnEmpezar:hover { background-color: #CC0000; }
+
+/* Cabecera y mapa */
+#header {
+    background-color: #333; color: white; padding: 15px; text-align: center; position: relative;
+    display: none;
+}
+#header h1{margin:0; font-size:24px;}
+#header p{margin:5px 0; font-size:14px;}
+#instrucciones {
+    position:absolute; top:15px; right:15px;
+    background-color:#555; color:white; border:none; padding:8px 12px; cursor:pointer; font-size:14px; border-radius:5px;
+}
+#instrucciones:hover{background-color:#777;}
+
+#popup{
+    display:none; position:absolute; top:80px; left:50%; transform:translateX(-50%); 
+    background:white; border:2px solid #333; padding:15px; width:90%; max-width:500px; z-index:1000; border-radius:8px; box-shadow:0px 0px 15px rgba(0,0,0,0.4);
+}
+#popup button{ display:block; margin:10px auto 0 auto; padding:5px 10px; border:none; background:#333; color:white; cursor:pointer; border-radius:5px; }
+#popup button:hover{background:#555;}
+
+#map { height: calc(100vh - 80px); width: 100%; display: none; }
+
+/* Estilos para el botón de emergencia y popup */
+#btnEmergencia {
+    position: fixed; bottom: 20px; left: 20px; z-index: 1000; 
+    padding: 12px 20px; background-color: #FF0000; color: white; 
+    border: none; border-radius: 8px; cursor: pointer; font-size:16px;
+}
+#popupEmergencias {
+    display: none; position: fixed; bottom: 70px; left: 20px; 
+    background: white; border: 2px solid #333; padding: 15px; 
+    border-radius: 8px; box-shadow: 0 0 10px rgba(0,0,0,0.5); z-index:1000;
+}
+</style>
+</head>
+<body>
+
+<!-- Pantalla de inicio -->
+<div id="inicio">
+    <h1>Bienvenido al Mapa de Zonas Peligrosas de Lima</h1>
+    <p>Este mapa interactivo muestra zonas con distintos niveles de peligrosidad. Los puntos críticos palpitan para indicar el centro de cada zona.</p>
+    <button id="btnEmpezar">Empezar</button>
+</div>
+
+<!-- Cabecera y botón de instrucciones -->
+<div id="header">
+    <h1>Mapa de Zonas Peligrosas en Lima</h1>
+    <p>Haz clic sobre los círculos centrales para ver información.</p>
+    <button id="instrucciones" onclick="togglePopup()">Instrucciones</button>
+</div>
+
+<div id="popup">
+    <h3>Instrucciones</h3>
+    <p>Los colores indican el nivel de peligrosidad:</p>
+    <ul>
+        <li><strong>Rojo:</strong> Alto riesgo</li>
+        <li><strong>Amarillo:</strong> Riesgo medio</li>
+        <li><strong>Verde:</strong> Bajo riesgo</li>
+    </ul>
+    <p>Los círculos grandes muestran la zona y los círculos centrales palpitan para indicar el punto exacto.</p>
+    <p>Haz clic sobre el círculo central para ver el nombre del distrito y su nivel de riesgo.</p>
+    <button onclick="togglePopup()">Cerrar</button>
+</div>
+
+<!-- Mapa -->
+<div id="map"></div>
+
+<!-- Botón Emergencia -->
+<button id="btnEmergencia">
+    EMERGENCIA
+</button>
+
+<!-- Popup de Emergencias -->
+<div id="popupEmergencias">
+    <h3>Contactos de Emergencia</h3>
+    <div style="margin-bottom:10px;">
+        Policía Nacional (105)
+        <a href="tel:105" style="
+            display:inline-block; margin-left:10px; padding:5px 10px; 
+            background:#FF0000; color:white; text-decoration:none; border-radius:5px;">
+            LLAMAR
+        </a>
+    </div>
+    <div>
+        SAMU (106)
+        <a href="tel:106" style="
+            display:inline-block; margin-left:10px; padding:5px 10px; 
+            background:#FFA500; color:white; text-decoration:none; border-radius:5px;">
+            LLAMAR
+        </a>
+    </div>
+    <button onclick="toggleEmergencias()" style="
+        margin-top:10px; padding:5px 10px; background:#333; color:white; 
+        border:none; border-radius:5px; cursor:pointer;">Cerrar</button>
+</div>
+
+<script>
+function togglePopup() {
+    const popup = document.getElementById("popup");
+    popup.style.display = popup.style.display === "block" ? "none" : "block";
+}
+
+function toggleEmergencias(){
+    const popup = document.getElementById("popupEmergencias");
+    popup.style.display = popup.style.display === "block" ? "none" : "block";
+}
+
+document.getElementById("btnEmergencia").addEventListener("click", toggleEmergencias);
+
+// Botón Empezar con fade y geolocalización
+document.getElementById("btnEmpezar").addEventListener("click", ()=>{
+    const inicio = document.getElementById("inicio");
+    inicio.style.opacity = "0";
+    setTimeout(()=>{
+        inicio.style.display = "none";
+        document.getElementById("header").style.display = "block";
+        document.getElementById("map").style.display = "block";
+        // Intento de geolocalización y alerta de proximidad
+        if(navigator.geolocation){
+            navigator.geolocation.getCurrentPosition(pos => {
+                const userLatLng = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+                map.setCenter(userLatLng);
+                map.setZoom(16);
+                new google.maps.Marker({
+                    position: userLatLng,
+                    map: map,
+                    icon: "https://maps.google.com/mapfiles/ms/icons/blue-dot.png",
+                    title: "Tú estás aquí"
+                });
+
+                // Revisar proximidad a zonas rojas
+                todasLasZonas.forEach(zona => {
+                    if (zona.nivel === "alto") {
+                        const distancia = google.maps.geometry.spherical.computeDistanceBetween(
+                            new google.maps.LatLng(zona.lat, zona.lng),
+                            new google.maps.LatLng(userLatLng.lat, userLatLng.lng)
+                        );
+                        if (distancia <= 300) {
+                            alert("⚠ ¡Cuidado! Te estás acercando a una zona de alto riesgo: " + zona.nombre);
+                        }
+                    }
+                });
+            }, ()=>{ 
+                console.log("No se pudo obtener la ubicación"); 
+            });
+        } else {
+            alert("Geolocalización no soportada por tu navegador");
+        }
+    }, 1000);
+});
+
+let map;
+
+function initMap() {
+    map = new google.maps.Map(document.getElementById("map"), {
+        center: { lat: -12.0464, lng: -77.0428 },
+        zoom: 11,
+    });
+
+    // Zonas rojas extra alrededor de SJ de Miraflores / Villa El Salvador
+    const zonasAltasExtra = [
+        { nombre: "Alto Riesgo 1", lat: -12.1650, lng: -76.9600, radio: 1200, nivel: "alto" },
+        { nombre: "Alto Riesgo 2", lat: -12.1500, lng: -76.9700, radio: 1200, nivel: "alto" },
+        { nombre: "Alto Riesgo 3", lat: -12.210780, lng: -76.931418, radio: 1200, nivel: "alto" },
+        { nombre: "Alto Riesgo 4", lat: -12.1900, lng: -76.9800, radio: 1200, nivel: "alto" },
+        { nombre: "Alto Riesgo 5", lat: -12.163045, lng: -76.959957, radio: 1200, nivel: "alto" }
+    ];
+
+    // Zonas principales
+    const zonas = [
+        // Zonas altas (rojo)
+        { nombre: "San Juan de Lurigancho", lat: -12.0000, lng: -77.0250, radio: 2000, nivel: "alto" },
+        { nombre: "San Martín de Porres", lat: -12.0250, lng: -77.0750, radio: 2000, nivel: "alto" },
+        { nombre: "Comas", lat: -12.0080, lng: -77.0750, radio: 1800, nivel: "alto" },
+        { nombre: "Villa María del Triunfo", lat: -12.5250, lng: -77.0250, radio: 2000, nivel: "alto" },
+        { nombre: "Callao", lat: -12.0714, lng: -77.1310, radio: 1500, nivel: "alto" },
+        { nombre: "San Juan de Miraflores – Sector Los Héroes", lat: -12.1350, lng: -76.9600, radio: 1500, nivel: "alto" },
+        { nombre: "Villa El Salvador – Zona Industrial", lat: -12.5800, lng: -76.9900, radio: 1500, nivel: "alto" },
+
+        // Zonas intermedias (amarillo)
+        { nombre: "Villa El Salvador – Sector Nueva Alianza", lat: -12.5700, lng: -76.9800, radio: 1500, nivel: "medio" },
+        { nombre: "San Juan de Miraflores – Sector La Union", lat: -12.1300, lng: -76.9650, radio: 1500, nivel: "medio" },
+
+        // Zona baja entre Surco y San Juan de Miraflores (verde)
+        { nombre: "Zona Segura Entre Surco y SJ de Miraflores", lat: -12.1200, lng: -76.9900, radio: 1500, nivel: "bajo" },
+
+        // Otras zonas bajas
+        { nombre: "Miraflores", lat: -12.1211, lng: -77.0297, radio: 1200, nivel: "bajo" },
+        { nombre: "La Molina", lat: -12.0900, lng: -76.9500, radio: 1500, nivel: "bajo" },
+        { nombre: "Barranco", lat: -12.1500, lng: -77.0200, radio: 1200, nivel: "bajo" }
+    ];
+
+    // Unir ambos arreglos
+    window.todasLasZonas = zonas.concat(zonasAltasExtra);
+
+    todasLasZonas.forEach(zona => {
+        let colorZona, colorCentro;
+        switch(zona.nivel){
+            case "alto": colorZona="#FF0000"; colorCentro="#990000"; break;
+            case "medio": colorZona="#FFFF00"; colorCentro="#CCCC00"; break;
+            case "bajo": colorZona="#00FF00"; colorCentro="#009900"; break;
+        }
+
+        // Círculo grande
+        new google.maps.Circle({
+            strokeColor: colorZona,
+            strokeOpacity:0.8,
+            strokeWeight:2,
+            fillColor: colorZona,
+            fillOpacity:0.25,
+            map: map,
+            center: {lat: zona.lat, lng: zona.lng},
+            radius: zona.radio
+        });
+
+        // Círculo central que palpita
+        let radioInicial = 200;
+        let creciendo = true;
+        const pulsante = new google.maps.Circle({
+            strokeColor: colorCentro,
+            strokeOpacity:0.9,
+            strokeWeight:2,
+            fillColor: colorCentro,
+            fillOpacity:0.8,
+            map: map,
+            center: {lat: zona.lat, lng: zona.lng},
+            radius: radioInicial
+        });
+
+        setInterval(()=> {
+            if(creciendo){
+                radioInicial += 5;
+                if(radioInicial>=250) creciendo=false;
+            } else {
+                radioInicial -=5;
+                if(radioInicial<=200) creciendo=true;
+            }
+            pulsante.setRadius(radioInicial);
+        }, 100);
+
+        // Info al hacer clic
+        const info = new google.maps.InfoWindow({
+            content: `<h3>${zona.nombre} (${zona.nivel.toUpperCase()})</h3>
+                      <p>${
+                        zona.nivel === "alto" 
+                          ? "Zona de alto riesgo: asesinatos, robos frecuentes"
+                          : zona.nivel === "medio"
+                          ? "Zona de riesgo medio: robos y hurtos"
+                          : "Zona segura: patrullaje de serenazgo frecuente"
+                      }</p>`
+        });
+
+        pulsante.addListener('click', function(e){
+            info.setPosition({lat: zona.lat, lng: zona.lng});
+            info.open(map);
+        });
+    });
+}
+</script>
+</body>
+</html>
